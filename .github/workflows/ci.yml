@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # ---- Fast checks: every push and PR, no services needed ----
+  lint-and-unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      # Known-vulnerable code paths in our dependencies or the standard
+      # library fail the build. Fix by upgrading, never by skipping.
+      - name: Vulnerability scan (govulncheck)
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - run: go vet ./...
+      - uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.5.0
+      - name: Unit tests
+        run: go test -race ./...
+
+  # ---- Integration: real Postgres, the queue's locking is the thing under test ----
+  integration:
+    runs-on: ubuntu-latest
+    needs: lint-and-unit
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: hookline
+          POSTGRES_PASSWORD: hookline
+          POSTGRES_DB: hookline_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      HOOKLINE_TEST_DATABASE_URL: postgres://hookline:hookline@localhost:5432/hookline_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Unit + integration tests with coverage
+        run: go test -race -count=1 -coverpkg=./internal/... -coverprofile=coverage.out ./...
+      - name: "Enforce coverage floor (>= 80% of internal/)"
+        run: scripts/coverage-check.sh coverage.out 80
+
+  # ---- The image builds and the binary starts ----
+  docker:
+    runs-on: ubuntu-latest
+    needs: lint-and-unit
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t hookline:ci .

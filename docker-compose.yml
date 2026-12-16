@@ -1,0 +1,36 @@
+# Local development stack: Postgres, Hookline (API + worker) and an example
+# receiver that verifies signatures. Not a production configuration.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: hookline
+      POSTGRES_PASSWORD: hookline
+      POSTGRES_DB: hookline
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "hookline"]
+      interval: 2s
+      retries: 20
+
+  hookline:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://hookline:hookline@postgres:5432/hookline?sslmode=disable
+      HOOKLINE_ADMIN_TOKEN: dev-admin-token-change-me
+      # Lets the worker call the receiver container on the private Docker
+      # network. Never set this in production.
+      HOOKLINE_ALLOW_PRIVATE_NETWORKS: "true"
+    ports: ["8080:8080"]
+
+  receiver:
+    build: .
+    entrypoint: ["/usr/local/bin/receiver"]
+    environment:
+      # Paste the secret returned when you create the endpoint, then
+      # `docker compose up -d receiver` again.
+      HOOKLINE_SECRET: ${HOOKLINE_SECRET:-whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw}
+    ports: ["9000:9000"]
