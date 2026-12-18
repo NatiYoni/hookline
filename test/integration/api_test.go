@@ -121,7 +121,7 @@ func TestValidation(t *testing.T) {
 	if r := e.call("POST", "/v1/tenants", adminToken, map[string]string{"name": " "}, nil); r.StatusCode != 422 {
 		t.Errorf("blank tenant name: %d", r.StatusCode)
 	}
-	custom := "whsec_" + "MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
+	custom := "whsec_" + "MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw" // public Standard Webhooks test vector, not a real secret
 	var ep endpointOut
 	if r := e.call("POST", "/v1/endpoints", key, map[string]any{"url": "http://x.test", "secret": custom}, &ep); r.StatusCode != 201 || ep.Secret != custom {
 		t.Errorf("custom secret: %d %q", r.StatusCode, ep.Secret)

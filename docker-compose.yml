@@ -30,7 +30,7 @@ services:
     build: .
     entrypoint: ["/usr/local/bin/receiver"]
     environment:
-      # Paste the secret returned when you create the endpoint, then
-      # `docker compose up -d receiver` again.
-      HOOKLINE_SECRET: ${HOOKLINE_SECRET:-whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw}
+      # The secret Hookline returned when you created the endpoint.
+      # Start the receiver with: HOOKLINE_SECRET=whsec_... docker compose up -d receiver
+      HOOKLINE_SECRET: ${HOOKLINE_SECRET:-}
     ports: ["9000:9000"]
