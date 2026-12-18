@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hookline · live demo</title>
+<meta name="description" content="Self-hostable webhook delivery in Go and Postgres: signed, retried, observable. Send an event and watch it get delivered, retried and replayed.">
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #fff; --ink: #161a22; --muted: #5c6472; --line: #e2e5ea;
+    --accent: #1f5bd8; --ok: #12784a; --ok-bg: #e3f4eb; --warn: #94570a; --warn-bg: #fdf1dc;
+    --bad: #b3261e; --bad-bg: #fce9e7; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 0 20px; }
+  header { background: #0f1729; color: #e8ecf4; }
+  header .wrap { padding-top: 22px; padding-bottom: 22px; }
+  header .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 22px; }
+  header p { margin: 8px 0 0; color: #b7c0d1; max-width: 860px; }
+  header a { color: #9cc0ff; text-decoration: none; font-weight: 500; margin-left: 16px; }
+  .steps { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; font-size: 13px; color: #cfd6e4; }
+  .steps span { background: rgba(255,255,255,.08); border-radius: 999px; padding: 4px 12px; }
+  .grid { display: grid; grid-template-columns: 360px 1fr; gap: 18px; margin: 20px auto 40px; align-items: start; }
+  @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+  .card + .card { margin-top: 16px; }
+  h2 { font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin: 0 0 12px; }
+  label { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 5px; }
+  select, textarea, input { width: 100%; font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: #fff; color: var(--ink); }
+  textarea { font-family: var(--mono); font-size: 13px; min-height: 120px; resize: vertical; }
+  input { font-family: var(--mono); font-size: 13px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .row { display: flex; gap: 8px; }
+  button { font: inherit; border-radius: 8px; cursor: pointer; }
+  .primary { width: 100%; margin-top: 12px; border: 0; padding: 10px; font-weight: 600; background: var(--accent); color: #fff; }
+  .primary:disabled { opacity: .6; cursor: wait; }
+  .ghost { border: 1px solid var(--line); background: #fff; padding: 6px 10px; font-size: 13px; color: var(--ink); white-space: nowrap; }
+  .ghost:hover { border-color: var(--accent); }
+  .hint { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
+  .error { color: var(--bad); font-size: 13px; min-height: 1em; margin: 8px 0 0; }
+  .ep { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .ep:last-child { border-bottom: 0; }
+  .ep small { display: block; color: var(--muted); font-size: 12px; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+  .up { background: #1aa260; } .flaky { background: #e0a020; } .down { background: #d33b2f; }
+  .msg { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; background: #fff; }
+  .msg-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+  .msg-head code { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .tag { font-size: 12px; border-radius: 999px; padding: 2px 9px; background: #eef1f6; color: #3a4660; font-weight: 600; }
+  .tag.replayed { background: #efe8fd; color: #5b37b5; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+  th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  .st { font-weight: 600; border-radius: 6px; padding: 1px 8px; font-size: 12px; }
+  .st-succeeded { background: var(--ok-bg); color: var(--ok); }
+  .st-pending { background: var(--warn-bg); color: var(--warn); }
+  .st-dead { background: var(--bad-bg); color: var(--bad); }
+  .attempts { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .attempts b { color: var(--ink); font-weight: 600; }
+  .log { max-height: 420px; overflow: auto; }
+  .log-row { display: grid; grid-template-columns: 92px 84px 1fr 44px; gap: 8px; font-size: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); align-items: baseline; }
+  .log-row code { font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .c2 { color: var(--ok); font-weight: 600; } .c5 { color: var(--bad); font-weight: 600; } .c4 { color: var(--warn); font-weight: 600; }
+  .empty { color: var(--muted); font-size: 14px; text-align: center; padding: 30px 10px; }
+  .boot { color: var(--muted); font-size: 13px; }
+  footer { color: var(--muted); font-size: 13px; padding-bottom: 30px; }
+  footer code { font-family: var(--mono); }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="top">
+      <h1>Hookline</h1>
+      <nav><a href="https://github.com/NatiYoni/hookline">Source</a><a href="https://github.com/NatiYoni/hookline/blob/main/docs/reliability.md">Reliability guarantees</a></nav>
+    </div>
+    <p>Webhook delivery for apps: your system hands Hookline an event once, and Hookline signs it, delivers it to every
+    subscribed endpoint, retries with backoff when one is down, and records every attempt. This page drives the real
+    Go service, its workers and its Postgres queue through the public API.</p>
+    <div class="steps"><span>1. Send an event</span><span>2. Watch the flaky endpoint get retried</span><span>3. Let the down endpoint dead-letter</span><span>4. Bring it up and replay</span></div>
+  </div>
+</header>
+
+<main class="wrap grid">
+  <section>
+    <div class="card">
+      <h2>Send an event</h2>
+      <label for="type">Event type</label>
+      <select id="type">
+        <option>invoice.paid</option>
+        <option>order.created</option>
+        <option>customer.updated</option>
+        <option>stock.low</option>
+      </select>
+      <label for="payload">Payload (JSON)</label>
+      <textarea id="payload" spellcheck="false"></textarea>
+      <label for="idem">Idempotency-Key</label>
+      <div class="row"><input id="idem" spellcheck="false"><button class="ghost" id="newkey" title="Generate a new key">New key</button></div>
+      <p class="hint">Send twice with the same key: the API returns the original message and queues nothing new.</p>
+      <button class="primary" id="send" disabled>Send event</button>
+      <p class="error" id="err" role="alert"></p>
+    </div>
+
+    <div class="card">
+      <h2>Your endpoints</h2>
+      <div id="endpoints"><p class="boot">Creating a private demo tenant…</p></div>
+      <p class="hint">Each endpoint is a test receiver built into this demo. It checks the Standard Webhooks signature on every request.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="card">
+      <h2>Messages and deliveries</h2>
+      <div id="messages"><div class="empty">Send an event to see it fan out to the three endpoints.</div></div>
+    </div>
+    <div class="card">
+      <h2>What the receivers saw</h2>
+      <div class="log" id="log"><div class="empty">Nothing received yet.</div></div>
+    </div>
+  </section>
+</main>
+<footer class="wrap">
+  Each visitor gets a throwaway tenant and API key, kept in this browser. Retries are sped up for the demo
+  (4 attempts, backoff from 2 seconds), and creating your own endpoints is disabled on this public instance.
+  Everything else is the same API you get with <code>docker compose up</code>.
+</footer>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const LABEL = { ok: ["up", "Always up", "Answers 204"], flaky: ["flaky", "Flaky", "Fails the first 2 attempts with 503"], down: ["down", "Down", "Answers 500"] };
+const PAYLOADS = {
+  "invoice.paid": { invoice_id: "INV-2041", customer_id: "C-118", amount: 15400, currency: "ETB", paid_via: "telebirr" },
+  "order.created": { order_id: "SO-7781", customer_id: "C-118", lines: [{ sku: "CEM-50KG", qty: 40 }], total: 38000, currency: "ETB" },
+  "customer.updated": { customer_id: "C-118", changes: { phone: "+2519XXXX0000", tier: "gold" } },
+  "stock.low": { sku: "REB-12MM", warehouse: "Addis-Kality", on_hand: 14, reorder_point: 50 },
+};
+let S = null;          // { session_id, api_key, endpoints: [{id, mode, url}] }
+let downIsUp = false;
+let messages = [];     // [{ id, event_type, replayed, created_at }]
+const deliveryCache = {}; // message id -> { deliveries, attempts: {deliveryId: [...]}}
+
+function newKey() { $("idem").value = "evt-" + Math.random().toString(36).slice(2, 10); }
+function fillPayload() { $("payload").value = JSON.stringify(PAYLOADS[$("type").value], null, 2); }
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { "Content-Type": "application/json", ...(S ? { Authorization: "Bearer " + S.api_key } : {}), ...(opts.headers || {}) } });
+  const text = await r.text();
+  const body = text ? JSON.parse(text) : {};
+  if (!r.ok) { const e = new Error(body.error?.message || ("HTTP " + r.status)); e.status = r.status; throw e; }
+  return { status: r.status, headers: r.headers, body };
+}
+
+async function boot() {
+  fillPayload(); newKey();
+  $("type").onchange = () => { fillPayload(); newKey(); };
+  $("newkey").onclick = newKey;
+  $("send").onclick = send;
+  try {
+    const saved = JSON.parse(localStorage.getItem("hookline-demo") || "null");
+    if (saved) {
+      try {
+        S = saved;
+        const r = await api("/demo/hooks/" + S.session_id);
+        downIsUp = r.body.down_is_up;
+        messages = JSON.parse(localStorage.getItem("hookline-demo-msgs") || "[]");
+      } catch (e) { S = null; messages = []; }
+    }
+    if (!S) {
+      const r = await api("/demo/session", { method: "POST" });
+      S = r.body;
+      localStorage.setItem("hookline-demo", JSON.stringify(S));
+      localStorage.removeItem("hookline-demo-msgs");
+    }
+    $("send").disabled = false;
+    renderEndpoints();
+    tick();
+  } catch (e) {
+    $("endpoints").innerHTML = `<p class="error">Could not start a demo session: ${esc(e.message)}. The free server may be waking up; reload in a minute.</p>`;
+  }
+}
+
+function epMode(id) { return (S.endpoints.find((e) => e.id === id) || {}).mode; }
+
+function renderEndpoints() {
+  $("endpoints").innerHTML = S.endpoints.map((e) => {
+    const [cls, name, desc] = LABEL[e.mode];
+    const live = e.mode === "down" && downIsUp;
+    return `<div class="ep"><div><span class="dot ${live ? "up" : cls}"></span><b>${name}</b>${live ? " (back up)" : ""}
+      <small>${live ? "Answers 204 again" : desc}</small></div>
+      ${e.mode === "down" ? `<button class="ghost" id="toggle">${downIsUp ? "Take down" : "Bring back up"}</button>` : ""}</div>`;
+  }).join("");
+  const t = $("toggle");
+  if (t) t.onclick = async () => { const r = await api(`/demo/hooks/${S.session_id}/down/toggle`, { method: "POST" }); downIsUp = r.body.down_is_up; renderEndpoints(); };
+}
+
+async function send() {
+  $("err").textContent = "";
+  let payload;
+  try { payload = JSON.parse($("payload").value); } catch (e) { $("err").textContent = "The payload is not valid JSON."; return; }
+  $("send").disabled = true;
+  try {
+    const r = await api("/v1/messages", { method: "POST", headers: { "Idempotency-Key": $("idem").value },
+      body: JSON.stringify({ event_type: $("type").value, payload }) });
+    const m = r.body.message;
+    if (r.headers.get("Idempotent-Replayed") === "true") {
+      $("err").innerHTML = `<span style="color:var(--ok)">Same Idempotency-Key: the API returned the original message ${esc(m.id.slice(0, 8))} and queued nothing new.</span>`;
+      messages = messages.map((x) => x.id === m.id ? { ...x, replayed: (x.replayed || 0) + 1 } : x);
+    } else {
+      messages.unshift({ id: m.id, event_type: m.event_type, created_at: m.created_at });
+      messages = messages.slice(0, 15);
+    }
+    localStorage.setItem("hookline-demo-msgs", JSON.stringify(messages));
+    tick();
+  } catch (e) {
+    if (e.status === 401) { localStorage.removeItem("hookline-demo"); $("err").textContent = "Your demo session expired. Reload the page for a new one."; }
+    else $("err").textContent = e.message;
+  } finally { $("send").disabled = false; }
+}
+
+async function replay(id) {
+  try { await api(`/v1/deliveries/${id}/replay`, { method: "POST" }); tick(); }
+  catch (e) { $("err").textContent = e.message; }
+}
+
+function fmtAttempt(a) {
+  const code = a.status_code ? "HTTP " + a.status_code : (a.error || "error");
+  return `#${a.attempt_no} <b>${esc(code)}</b> ${a.duration_ms} ms`;
+}
+
+function renderMessages() {
+  if (!messages.length) return;
+  $("messages").innerHTML = messages.map((m) => {
+    const c = deliveryCache[m.id];
+    const rows = c ? c.deliveries.map((d) => {
+      const at = (c.attempts[d.id] || []).map(fmtAttempt).join(" · ") || "waiting for a worker…";
+      const next = d.status === "pending" && d.next_attempt_at ? ` · next try ${Math.max(0, Math.round((new Date(d.next_attempt_at) - Date.now()) / 1000))}s` : "";
+      const label = LABEL[epMode(d.endpoint_id)] || ["", "?"];
+      return `<tr><td><span class="dot ${label[0]}"></span>${label[1]}</td>
+        <td><span class="st st-${d.status}">${d.status}</span></td>
+        <td class="attempts">${at}${next}</td>
+        <td>${d.status !== "pending" ? `<button class="ghost" data-replay="${d.id}">Replay</button>` : ""}</td></tr>`;
+    }).join("") : `<tr><td colspan="4" class="attempts">loading…</td></tr>`;
+    return `<div class="msg"><div class="msg-head"><span><b>${esc(m.event_type)}</b> <code>${esc(m.id)}</code></span>
+      <span>${m.replayed ? `<span class="tag replayed">idempotent resend ×${m.replayed}</span> ` : ""}<span class="tag">${new Date(m.created_at).toLocaleTimeString()}</span></span></div>
+      <table><thead><tr><th style="width:120px">Endpoint</th><th style="width:90px">Status</th><th>Attempts</th><th style="width:70px"></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  }).join("");
+  document.querySelectorAll("[data-replay]").forEach((b) => b.onclick = () => replay(b.dataset.replay));
+}
+
+function renderLog(received) {
+  if (!received.length) return;
+  $("log").innerHTML = received.map((r) => `<div class="log-row">
+    <span>${new Date(r.at).toLocaleTimeString([], { hour12: false })}</span>
+    <span><span class="dot ${LABEL[r.mode][0]}"></span>${LABEL[r.mode][1]}</span>
+    <code title="${esc(r.webhook_id)}">${r.verified ? "✓ signature ok" : "✗ bad signature"} · ${esc(r.webhook_id)}${r.duplicate ? " · duplicate" : ""}</code>
+    <span class="c${String(r.status)[0]}">${r.status}</span></div>`).join("");
+}
+
+let timer = null;
+async function tick() {
+  clearTimeout(timer);
+  let busy = false;
+  try {
+    for (const m of messages.slice(0, 8)) {
+      const r = await api("/v1/messages/" + m.id);
+      const attempts = {};
+      await Promise.all(r.body.deliveries.map(async (d) => {
+        if (d.attempt_count > 0) attempts[d.id] = (await api(`/v1/deliveries/${d.id}/attempts`)).body.data;
+      }));
+      deliveryCache[m.id] = { deliveries: r.body.deliveries.sort((a, b) => ["ok", "flaky", "down"].indexOf(epMode(a.endpoint_id)) - ["ok", "flaky", "down"].indexOf(epMode(b.endpoint_id))), attempts };
+      if (r.body.deliveries.some((d) => d.status === "pending")) busy = true;
+    }
+    renderMessages();
+    const log = await api("/demo/hooks/" + S.session_id);
+    renderLog(log.body.received);
+  } catch (e) { /* keep polling; a free instance can be slow to wake */ }
+  timer = setTimeout(tick, busy ? 1500 : 5000);
+}
+boot();
+</script>
+</body>
+</html>
