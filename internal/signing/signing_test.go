@@ -9,6 +9,7 @@ import (
 )
 
 // Test vector published with the Standard Webhooks reference libraries.
+// vecSecret is public example data, not a real signing secret.
 const (
 	vecSecret = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
 	vecID     = "msg_p5jXN8AQM9LWM0D4loKWxJek"

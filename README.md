@@ -39,17 +39,19 @@ Threats and mitigations: [docs/security.md](docs/security.md).
 ## Quick start
 
 ```sh
-docker compose up --build -d     # Postgres, Hookline on :8080, example receiver on :9000
+docker compose up --build -d hookline   # Postgres and Hookline on :8080
 
 # 1. Create a tenant (admin token from docker-compose.yml). Save the api_key.
 curl -s -X POST localhost:8080/v1/tenants \
   -H 'Authorization: Bearer dev-admin-token-change-me' -d '{"name":"acme"}'
 export KEY=hk_...
 
-# 2. Add an endpoint. The secret matches the example receiver's default.
+# 2. Add an endpoint. Hookline generates its signing secret and returns it once.
 curl -s -X POST localhost:8080/v1/endpoints -H "Authorization: Bearer $KEY" \
-  -d '{"url":"http://receiver:9000/webhooks","event_types":["order.paid"],
-       "secret":"whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"}'
+  -d '{"url":"http://receiver:9000/webhooks","event_types":["order.paid"]}'
+
+# Start the example receiver on :9000 with that secret.
+HOOKLINE_SECRET=whsec_... docker compose up --build -d receiver
 
 # 3. Send an event. Retrying with the same Idempotency-Key never creates a duplicate.
 curl -s -X POST localhost:8080/v1/messages -H "Authorization: Bearer $KEY" \
