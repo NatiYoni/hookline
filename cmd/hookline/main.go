@@ -19,6 +19,7 @@ import (
 	"github.com/NatiYoni/hookline/internal/api"
 	"github.com/NatiYoni/hookline/internal/config"
 	"github.com/NatiYoni/hookline/internal/delivery"
+	"github.com/NatiYoni/hookline/internal/demo"
 	"github.com/NatiYoni/hookline/internal/netguard"
 	"github.com/NatiYoni/hookline/internal/store"
 )
@@ -79,12 +80,17 @@ func run(log *slog.Logger, args []string) error {
 	}
 
 	if cfg.Role == "all" || cfg.Role == "api" {
+		handler := api.NewHandler(st, api.Options{
+			AdminToken: cfg.AdminToken, MaxPayloadBytes: cfg.MaxPayloadBytes,
+			Policy: policy, Log: log.With("component", "api"),
+		})
+		if cfg.Demo {
+			handler = demo.New(st, demo.Options{PublicURL: cfg.PublicURL, Log: log.With("component", "demo")}).Wrap(handler)
+			log.Info("public demo enabled", "url", cfg.PublicURL)
+		}
 		srv := &http.Server{
-			Addr: cfg.ListenAddr,
-			Handler: api.NewHandler(st, api.Options{
-				AdminToken: cfg.AdminToken, MaxPayloadBytes: cfg.MaxPayloadBytes,
-				Policy: policy, Log: log.With("component", "api"),
-			}),
+			Addr:              cfg.ListenAddr,
+			Handler:           handler,
 			ReadHeaderTimeout: 10 * time.Second,
 			ReadTimeout:       30 * time.Second,
 			WriteTimeout:      30 * time.Second,
