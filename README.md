@@ -10,7 +10,7 @@ backoff when an endpoint is down, and keeps a record of every attempt so you can
 > **Status:** early development. Core delivery works and is integration-tested (milestones 1–2 below).
 > Not production-ready yet.
 
-**Live demo:** send an event and watch Hookline retry a flaky endpoint, dead-letter a down one and replay it:
+**[Live demo](https://hookline-demo.onrender.com):** send an event and watch Hookline retry a flaky endpoint, dead-letter a down one and replay it:
 see [docs/demo.md](docs/demo.md) for what it runs and how to deploy your own.
 
 ## Why
