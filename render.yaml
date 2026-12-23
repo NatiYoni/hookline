@@ -1,0 +1,46 @@
+# Render Blueprint for the public demo: one free web service (API + workers +
+# dashboard) and one free Postgres. Deploy: https://render.com/deploy?repo=https://github.com/NatiYoni/hookline
+# The free database is for demos only; see docs/demo.md.
+services:
+  - type: web
+    name: hookline-demo
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /readyz
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: hookline-db
+          property: connectionString
+      - key: HOOKLINE_ADMIN_TOKEN
+        generateValue: true
+      - key: HOOKLINE_LISTEN_ADDR
+        value: ":10000"
+      - key: PORT
+        value: "10000"
+      # Dashboard at /, throwaway tenants, built-in test receivers, rate limits.
+      # The receivers' URLs use RENDER_EXTERNAL_URL, which Render sets.
+      - key: HOOKLINE_DEMO
+        value: "true"
+      # Fast retries so a visitor sees a dead letter within a minute.
+      - key: HOOKLINE_MAX_ATTEMPTS
+        value: "4"
+      - key: HOOKLINE_BACKOFF_BASE
+        value: 2s
+      - key: HOOKLINE_BACKOFF_MAX
+        value: 10s
+      - key: HOOKLINE_REQUEST_TIMEOUT
+        value: 10s
+      - key: HOOKLINE_WORKER_LEASE
+        value: 30s
+      - key: HOOKLINE_WORKER_CONCURRENCY
+        value: "4"
+      - key: HOOKLINE_MAX_PAYLOAD_BYTES
+        value: "16384"
+
+databases:
+  - name: hookline-db
+    plan: free
+    databaseName: hookline
+    user: hookline

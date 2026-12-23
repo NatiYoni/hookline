@@ -85,3 +85,27 @@ func TestLoadReadsProcessEnv(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDemoSettings(t *testing.T) {
+	kv := base()
+	kv["HOOKLINE_DEMO"] = "true"
+	if _, err := load(env(kv)); err == nil || !strings.Contains(err.Error(), "PUBLIC_URL") {
+		t.Fatalf("demo without a public URL: got %v", err)
+	}
+	kv["RENDER_EXTERNAL_URL"] = "https://hookline.onrender.com/"
+	c, err := load(env(kv))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.Demo || c.PublicURL != "https://hookline.onrender.com" {
+		t.Fatalf("unexpected demo config: %+v", c)
+	}
+	kv["HOOKLINE_PUBLIC_URL"] = "https://demo.example.com"
+	if c, _ := load(env(kv)); c.PublicURL != "https://demo.example.com" {
+		t.Fatalf("HOOKLINE_PUBLIC_URL should win, got %q", c.PublicURL)
+	}
+	kv["HOOKLINE_ROLE"] = "api"
+	if _, err := load(env(kv)); err == nil || !strings.Contains(err.Error(), "ROLE=all") {
+		t.Fatalf("demo with role api: got %v", err)
+	}
+}

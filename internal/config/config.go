@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -24,6 +25,13 @@ type Config struct {
 	// development and tests, never in production (see docs/security.md).
 	AllowPrivateNetworks bool
 	MaxPayloadBytes      int64
+
+	// Demo turns on the public demo: a dashboard at /, throwaway tenants,
+	// built-in test receivers and per-visitor rate limits (internal/demo).
+	Demo bool
+	// PublicURL is this service's own https address, used for the demo
+	// receivers' endpoint URLs. Defaults to RENDER_EXTERNAL_URL.
+	PublicURL string
 }
 
 // WorkerConfig tunes the delivery workers.
@@ -56,6 +64,8 @@ func load(getenv func(string) string) (Config, error) {
 		Role:                 p.str("HOOKLINE_ROLE", "all"),
 		AllowPrivateNetworks: p.boolean("HOOKLINE_ALLOW_PRIVATE_NETWORKS", false),
 		MaxPayloadBytes:      int64(p.integer("HOOKLINE_MAX_PAYLOAD_BYTES", 256*1024)),
+		Demo:                 p.boolean("HOOKLINE_DEMO", false),
+		PublicURL:            strings.TrimRight(p.str("HOOKLINE_PUBLIC_URL", getenv("RENDER_EXTERNAL_URL")), "/"),
 		Worker: WorkerConfig{
 			Concurrency:    p.integer("HOOKLINE_WORKER_CONCURRENCY", 16),
 			BatchSize:      p.integer("HOOKLINE_WORKER_BATCH_SIZE", 32),
@@ -85,6 +95,10 @@ func (c Config) Validate() error {
 		return errors.New("HOOKLINE_ADMIN_TOKEN must be at least 16 characters")
 	case c.MaxPayloadBytes <= 0:
 		return errors.New("HOOKLINE_MAX_PAYLOAD_BYTES must be positive")
+	case c.Demo && c.Role != "all":
+		return errors.New("HOOKLINE_DEMO needs HOOKLINE_ROLE=all")
+	case c.Demo && !strings.HasPrefix(c.PublicURL, "https://") && !c.AllowPrivateNetworks:
+		return errors.New("HOOKLINE_DEMO needs HOOKLINE_PUBLIC_URL (or RENDER_EXTERNAL_URL) to be an https URL")
 	}
 	return c.Worker.Validate()
 }
