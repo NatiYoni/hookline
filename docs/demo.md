@@ -20,7 +20,10 @@ Hookline treats as final, and the dashboard starts a new session.
 ## Deploying on Render
 
 [`render.yaml`](../render.yaml) deploys the demo on Render's free plan: one web
-service running the API, workers and dashboard, plus a free Postgres.
+service running the API, workers and dashboard. Render allows one free Postgres per
+workspace, so the blueprint reuses an existing database and sets
+`HOOKLINE_DB_SCHEMA=hookline`, which keeps every Hookline table in its own schema
+and leaves the other application's tables alone.
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/NatiYoni/hookline)
 

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -33,15 +34,42 @@ type Store struct {
 	pool *pgxpool.Pool
 }
 
+// schemaName limits HOOKLINE_DB_SCHEMA to plain lowercase identifiers.
+var schemaName = regexp.MustCompile(`^[a-z_][a-z0-9_]{0,62}$`)
+
 // Open connects to Postgres and checks the connection.
 func Open(ctx context.Context, databaseURL string) (*Store, error) {
-	pool, err := pgxpool.New(ctx, databaseURL)
+	return OpenInSchema(ctx, databaseURL, "")
+}
+
+// OpenInSchema is Open with every connection's search_path set to schema,
+// which is created if missing. It lets Hookline share a database with
+// another application without touching its tables. An empty schema means
+// the database's default (public).
+func OpenInSchema(ctx context.Context, databaseURL, schema string) (*Store, error) {
+	cfg, err := pgxpool.ParseConfig(databaseURL)
+	if err != nil {
+		return nil, fmt.Errorf("store: connect: %w", err)
+	}
+	if schema != "" {
+		if !schemaName.MatchString(schema) {
+			return nil, fmt.Errorf("store: invalid schema name %q", schema)
+		}
+		cfg.ConnConfig.RuntimeParams["search_path"] = schema
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("store: connect: %w", err)
 	}
 	if err := pool.Ping(ctx); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("store: ping: %w", err)
+	}
+	if schema != "" {
+		if _, err := pool.Exec(ctx, "CREATE SCHEMA IF NOT EXISTS "+pgx.Identifier{schema}.Sanitize()); err != nil {
+			pool.Close()
+			return nil, fmt.Errorf("store: create schema: %w", err)
+		}
 	}
 	return &Store{pool: pool}, nil
 }

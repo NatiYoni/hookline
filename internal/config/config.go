@@ -14,7 +14,10 @@ import (
 // Config is the full runtime configuration.
 type Config struct {
 	DatabaseURL string
-	ListenAddr  string
+	// DBSchema, if set, keeps all of Hookline's tables in that schema, so
+	// it can share a database with another application.
+	DBSchema   string
+	ListenAddr string
 	// AdminToken guards tenant creation and the ops endpoints.
 	AdminToken string
 	// Role selects what this process runs: "all", "api" or "worker".
@@ -59,6 +62,7 @@ func load(getenv func(string) string) (Config, error) {
 	p := parser{getenv: getenv}
 	c := Config{
 		DatabaseURL:          getenv("DATABASE_URL"),
+		DBSchema:             getenv("HOOKLINE_DB_SCHEMA"),
 		ListenAddr:           p.str("HOOKLINE_LISTEN_ADDR", ":8080"),
 		AdminToken:           getenv("HOOKLINE_ADMIN_TOKEN"),
 		Role:                 p.str("HOOKLINE_ROLE", "all"),
