@@ -51,7 +51,7 @@ func run(log *slog.Logger, args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	st, err := store.Open(ctx, cfg.DatabaseURL)
+	st, err := store.OpenInSchema(ctx, cfg.DatabaseURL, cfg.DBSchema)
 	if err != nil {
 		return err
 	}
